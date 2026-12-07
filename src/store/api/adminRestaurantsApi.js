@@ -107,6 +107,11 @@ export const adminRestaurantsApi = baseApi.injectEndpoints({
       query: (body) => ({ url: '/admin/restaurants/import', method: 'POST', body }),
       invalidatesTags: (result, error, { dryRun }) => (dryRun || error ? [] : ['AdminRestaurant', 'AdminStats', 'Catalog']),
     }),
+    // Copy remote image URLs into the server's uploads/ (all restaurants, or `ids`).
+    localizeRestaurantImages: builder.mutation({
+      query: (body = {}) => ({ url: '/admin/restaurants/localize-images', method: 'POST', body }),
+      invalidatesTags: (result, error) => (error ? [] : ['AdminRestaurant']),
+    }),
     // CSV of the filtered list → { csv, filename } (save with utils/saveTextFile).
     exportRestaurants: builder.mutation({
       query: (params = {}) => csvRequest('/admin/restaurants/export', params),
@@ -132,4 +137,5 @@ export const {
   useExportRestaurantsMutation,
   useGetRestaurantImportTemplateQuery,
   useImportRestaurantsMutation,
+  useLocalizeRestaurantImagesMutation,
 } = adminRestaurantsApi

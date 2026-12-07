@@ -43,6 +43,8 @@ const toPickerColor = (color) => {
 
 // Figma review-label headings (server defaults), offered even before any label uses them.
 const DEFAULT_LABEL_GROUPS = ['Good for', 'What was wrong?']
+// Filters screen sections of features (server FEATURE_GROUPS; empty = Amenities).
+const FEATURE_GROUPS = ['Amenities', 'Crowd', 'Parking', 'Payments', 'Menus']
 
 // Texts with az / ru versions (the group heading only exists on review labels).
 const ITEM_TEXTS = ['name', 'description']
@@ -59,6 +61,8 @@ export const TaxonomyFormModal = ({ type, item, groups = [], onClose }) => {
   const isEdit = !!item
   const isCuisine = type === 'cuisine'
   const isLabel = type === 'reviewLabel'
+  const isFeature = type === 'feature'
+  const hasGroup = isLabel || isFeature
   const isPreference = PREFERENCE_TYPES.includes(type)
   const noun = usageNoun(type)
   const config = TAXONOMY_TYPES[type]
@@ -69,7 +73,7 @@ export const TaxonomyFormModal = ({ type, item, groups = [], onClose }) => {
   const [updateLabel, { isLoading: updatingLabel }] = useUpdateReviewLabelMutation()
   const saving = creating || updating || creatingLabel || updatingLabel
   const banner = useBanner()
-  const texts = isLabel ? LABEL_TEXTS : ITEM_TEXTS
+  const texts = hasGroup ? LABEL_TEXTS : ITEM_TEXTS
   const [lang, setLang] = useState('en')
 
   const [form, setForm] = useState({
@@ -106,7 +110,7 @@ export const TaxonomyFormModal = ({ type, item, groups = [], onClose }) => {
   const iconError = icon && !ICON_NAME.test(icon) ? 'Lowercase letters, numbers and dashes only' : undefined
   const renamed = isEdit && name && name !== item.name
   const usage = item?.usageCount || 0
-  const groupOptions = [...new Set([...DEFAULT_LABEL_GROUPS, ...groups])]
+  const groupOptions = [...new Set([...(isFeature ? FEATURE_GROUPS : DEFAULT_LABEL_GROUPS), ...groups])]
 
   const submit = async (e) => {
     e.preventDefault()
@@ -124,6 +128,7 @@ export const TaxonomyFormModal = ({ type, item, groups = [], onClose }) => {
       isActive: form.isActive,
       translations: toTranslationPayload(form.translations, texts),
       ...(isLabel ? { group: form.group.trim() } : { image: form.image || null }),
+      ...(isFeature ? { group: form.group.trim() } : {}),
       ...(isCuisine ? { showOnHome: form.showOnHome } : {}),
       ...(isPreference ? { showInOnboarding: form.showInOnboarding } : {}),
     }
@@ -189,17 +194,21 @@ export const TaxonomyFormModal = ({ type, item, groups = [], onClose }) => {
           data-autofocus
         />
 
-        {isLabel && (
+        {hasGroup && (
           <>
             <LocalizedInput
               {...tr('group')}
-              label="Group"
+              label={isFeature ? 'Filters section' : 'Group'}
               value={form.group}
               onChange={set('group')}
               maxLength={40}
               list={groupListId}
-              placeholder="e.g. Good for"
-              helperText="The heading the label is listed under in the app. Leave empty for no heading."
+              placeholder={isFeature ? 'e.g. Amenities' : 'e.g. Good for'}
+              helperText={
+                isFeature
+                  ? 'The Filters screen section the feature is listed under (Amenities, Crowd, Parking, Payments, Menus). Empty = Amenities.'
+                  : 'The heading the label is listed under in the app. Leave empty for no heading.'
+              }
             />
             <datalist id={groupListId}>
               {groupOptions.map((g) => (

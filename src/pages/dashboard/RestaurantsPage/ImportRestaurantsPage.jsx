@@ -34,7 +34,7 @@ import {
   errorMessage,
   formatNumber,
 } from '@components'
-import { useGetRestaurantImportTemplateQuery, useImportRestaurantsMutation } from '@store/api'
+import { useGetRestaurantImportTemplateQuery, useImportRestaurantsMutation, useLocalizeRestaurantImagesMutation } from '@store/api'
 import { saveTextFile } from '@utils'
 import { IMPORT_MODES, IMPORT_ACTIONS, TEMPLATE_FILENAME, parseImportJson } from './importJson'
 
@@ -225,6 +225,9 @@ export const ImportRestaurantsPage = () => {
   const [fileName, setFileName] = useState('')
   const [mode, setMode] = useState('create')
   const [strict, setStrict] = useState(true)
+  // Copy the rows' image URLs into our own storage after the import.
+  const [downloadImages, setDownloadImages] = useState(true)
+  const [localizeImages, { isLoading: localizing }] = useLocalizeRestaurantImagesMutation()
   const [dragging, setDragging] = useState(false)
   const [result, setResult] = useState(null) // { dryRun, key, summary, rows }
   const template = useGetRestaurantImportTemplateQuery()
@@ -296,9 +299,9 @@ export const ImportRestaurantsPage = () => {
       return null
     }
     try {
-      const res = await importRestaurants({ restaurants: parsed.restaurants, mode, strict, dryRun }).unwrap()
+      const res = await importRestaurants({ restaurants: parsed.restaurants, mode, strict, dryRun, downloadImages }).unwrap()
       const data = res?.data || {}
-      const next = { dryRun, key: inputKey, summary: data.summary || {}, rows: data.rows || [] }
+      const next = { dryRun, key: inputKey, summary: data.summary || {}, rows: data.rows || [], images: data.images || null }
       setResult(next)
       return next
     } catch (err) {
@@ -346,6 +349,33 @@ export const ImportRestaurantsPage = () => {
         .join(' · ') || 'Nothing was imported',
       { title: 'Import finished' }
     )
+    if (next.images) imagesReport(next.images)
+  }
+
+  // "N images copied · M failed" after an import or the copy button.
+  const imagesReport = ({ copied = 0, failed = [] }) => {
+    const text = `${plural(copied, 'image')} copied to the server${failed.length ? ` · ${plural(failed.length, 'image')} could not be downloaded (their URLs are kept)` : ''}.`
+    if (failed.length) banner.warning(text, { title: 'Images' })
+    else banner.success(text, { title: 'Images' })
+  }
+
+  // Every restaurant's remaining remote image URLs → our storage.
+  const copyExistingImages = async () => {
+    const ok = await confirm({
+      tone: 'primary',
+      icon: Download,
+      title: 'Copy remote images to the server?',
+      message:
+        'Every restaurant photo, logo, menu photo and dish photo that is still an external URL is downloaded into the server storage and the URL is replaced. Images that cannot be downloaded keep their URL. This can take a few minutes.',
+      confirmText: 'Copy images',
+    })
+    if (!ok) return
+    try {
+      const res = await localizeImages({}).unwrap()
+      imagesReport(res?.data || {})
+    } catch (err) {
+      banner.error(errorMessage(err, 'Could not copy the images'))
+    }
   }
 
   const reset = () => {
@@ -495,6 +525,18 @@ export const ImportRestaurantsPage = () => {
                   onChange={setStrict}
                 />
               </div>
+              <div className="rounded-lg border border-line bg-canvas md:col-span-2">
+                <SwitchRow
+                  label="Copy images to our server"
+                  description={
+                    downloadImages
+                      ? 'Image URLs (covers, logo, menu and dish photos) are downloaded into the server storage after the import.'
+                      : 'Images stay the URLs given — the app loads them from those hosts.'
+                  }
+                  checked={downloadImages}
+                  onChange={setDownloadImages}
+                />
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -506,6 +548,12 @@ export const ImportRestaurantsPage = () => {
                     {validated ? `Import ${plural(importable, 'restaurant')}` : 'Import restaurants'}
                   </Button>
                 </span>
+              </div>
+
+              <div className="flex justify-end">
+                <Button variant="ghost" size="sm" onClick={copyExistingImages} loading={localizing} disabled={working}>
+                  Copy existing remote images to the server
+                </Button>
               </div>
 
               {importing && (
